@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FractalExplorer</title>
+    <link rel="icon" type="image/x-icon" href="assets/icon.ico">
 
     <!-- Tailwind CSS & Google Fonts -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -12,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     
     <!-- PDF.js for rendering PDF documents -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script id="pdfjs-script" src="node_modules/pdfjs-dist/build/pdf.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'"></script>
     <!-- JSZip for web fallback archive inspection -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
@@ -38,6 +39,22 @@
 
         #viewport-canvas:active {
             cursor: grabbing;
+        }
+
+        #sidebar-resizer {
+            position: fixed;
+            top: 3.5rem;
+            bottom: 0;
+            left: 320px;
+            width: 10px;
+            transform: translateX(-50%);
+            z-index: 25;
+            cursor: col-resize;
+            touch-action: none;
+        }
+        #sidebar-resizer:hover, #sidebar-resizer:focus-visible {
+            background: rgba(56, 189, 248, 0.35);
+            outline: none;
         }
 
         .glass-panel {
@@ -85,19 +102,18 @@
     <!-- 1. Top Bar (Horizontal Part of L) -->
     <header class="fixed top-0 left-0 right-0 h-14 glass-panel border-b border-slate-700/60 z-30 flex items-center justify-between px-4">
         <!-- App Title / Brand -->
-        <div class="flex items-center space-x-3 min-w-[220px]">
-            <div class="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400 font-bold">
-                ❄️
+        <div class="flex items-center space-x-3 min-w-[220px] shrink-0">
+            <div class="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center">
+                <img src="assets/icon.png" alt="" class="w-full h-full rounded-lg object-contain">
             </div>
             <div>
                 <h1 class="text-sm font-semibold text-slate-100 leading-tight">FractalExplorer</h1>
-                <p class="text-[10px] text-slate-400 font-mono" id="status-text">Multi-Root Workspace</p>
             </div>
         </div>
 
         <!-- Path Search & Navigation Input (Center) -->
-        <div class="flex-1 max-w-2xl mx-4 flex items-center space-x-2">
-            <div class="relative w-full">
+        <div class="flex-1 min-w-0 mx-4 flex items-center space-x-2">
+            <div class="relative flex-1 min-w-0">
                 <input type="text" id="path-input" placeholder="Type or select a path/filename to zoom..." 
                     onkeydown="if(event.key==='Enter') jumpToEnteredPath()"
                     class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 transition-all pr-8">
@@ -111,31 +127,33 @@
         </div>
 
         <!-- Action Controls (Right) -->
-        <div class="flex items-center space-x-2">
+        <div class="flex items-center space-x-2 shrink-0">
             <input type="file" id="folder-input" webkitdirectory directory multiple class="hidden" onchange="handleBrowserFolderSelect(event)">
             
-            <button onclick="triggerFolderSelect()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-all shadow-md flex items-center space-x-1.5">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                <span>+ Add Folder / Drive</span>
-            </button>
-
        <!-- Refresh Button -->
-       <button id="btn-refresh" onclick="refreshWorkspace()" title="最新の状態に更新 (再読み込み)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-all border border-slate-700 flex items-center space-x-1.5">
+       <button id="btn-refresh" onclick="refreshWorkspace()" title="最新の状態に更新 (再読み込み)" aria-label="最新の状態に更新 (再読み込み)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-all border border-slate-700 flex items-center">
            <svg id="refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-           <span>更新</span>
        </button>
+
+       <button onclick="resetZoom()" title="Reset View" aria-label="Reset View" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-all border border-slate-700 flex items-center">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 00-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 00-1 1m-6 0h6"></path></svg>
+        </button>
 
        <!-- Settings Button -->
-       <button onclick="openSettingsModal()" title="自動展開対象外の設定 (.gitignore書式)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-all border border-slate-700 flex items-center space-x-1.5">
+       <button onclick="openSettingsModal()" title="表示と自動展開の設定" aria-label="表示と自動展開の設定" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-all border border-slate-700 flex items-center">
            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-           <span>設定</span>
        </button>
 
-       <button onclick="resetZoom()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-all border border-slate-700 flex items-center space-x-1">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 00-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 00-1 1m-6 0h6"></path></svg>
-                <span>Reset View</span>
-            </button>
-        </div>
+       <label class="sr-only" for="text-encoding">文字コード</label>
+       <select id="text-encoding" onchange="setTextEncoding(this.value)" title="テキストの文字コード" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs">
+           <option value="utf-8">UTF-8</option>
+           <option value="shift_jis">Shift_JIS</option>
+           <option value="euc-jp">EUC-JP</option>
+           <option value="utf-16le">UTF-16 LE</option>
+           <option value="utf-16be">UTF-16 BE</option>
+       </select>
+
+      </div>
     </header>
 
     <!-- 2. Left Sidebar (Vertical Part of L) -->
@@ -144,7 +162,7 @@
         <!-- Tree View Section (Top Half) -->
         <div class="p-3 border-b border-slate-800 flex-1 flex flex-col min-h-0">
             <div class="flex items-center justify-between mb-2 px-1">
-               <span class="text-xs font-semibold text-slate-300 tracking-wide uppercase">Workspace Hierarchy (Folders)</span>
+               <span class="text-xs font-semibold text-slate-300 tracking-wide uppercase">Folders</span>
                <span class="text-[10px] text-slate-500 font-mono" id="tree-node-count">0 folders</span>
             </div>
             <div id="tree-view-container" class="flex-1 overflow-y-auto custom-scrollbar space-y-0.5 text-xs font-mono pr-1">
@@ -165,6 +183,9 @@
         </div>
 
     </aside>
+
+    <div id="sidebar-resizer" role="separator" aria-label="左ペインの幅" aria-orientation="vertical"
+         aria-valuemin="180" aria-valuenow="320" tabindex="0" title="ドラッグで幅を変更"></div>
 
     <!-- Right-Click Context Menu -->
     <div id="context-menu" class="fixed hidden z-50 glass-panel py-1.5 rounded-xl shadow-2xl w-64 border border-slate-700/80 divide-y divide-slate-800">
@@ -195,6 +216,10 @@
             <button onclick="ctxCopyItem()" class="w-full text-left px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-white flex items-center space-x-2 transition-all">
                 <span class="text-sm">📋</span>
                 <span>コピー (Copy)</span>
+            </button>
+            <button id="ctx-btn-shortcut" onclick="ctxCreateShortcut()" class="w-full text-left px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-white flex items-center space-x-2 transition-all disabled:opacity-40 disabled:pointer-events-none">
+                <span class="text-sm">🔗</span>
+                <span>ショートカットを作る</span>
             </button>
             <button id="ctx-btn-paste" onclick="ctxPasteItem()" class="w-full text-left px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-white flex items-center space-x-2 transition-all disabled:opacity-40 disabled:pointer-events-none">
                 <span class="text-sm">📥</span>
@@ -245,15 +270,34 @@
     
 <!-- Settings Modal -->
 <div id="settings-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-   <div class="glass-panel p-5 rounded-2xl w-full max-w-lg shadow-2xl border border-slate-700 flex flex-col">
+   <div class="glass-panel p-5 rounded-2xl w-full max-w-lg max-h-full overflow-y-auto shadow-2xl border border-slate-700 flex flex-col">
        <div class="flex items-center justify-between mb-3 border-b border-slate-800 pb-2">
            <div class="flex items-center space-x-2">
                <span class="text-base">⚙️</span>
-               <h3 class="text-sm font-bold text-slate-100">自動展開対象外の設定 (.gitignore書式)</h3>
+               <h3 class="text-sm font-bold text-slate-100">表示と自動展開の設定</h3>
            </div>
            <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-200 text-xs">✕</button>
        </div>
        
+       <button onclick="triggerFolderSelect()" class="self-start mb-4 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium">
+           + Add Folder
+       </button>
+       <label class="flex items-center gap-2 text-xs text-slate-300 mb-4">
+           <input id="settings-layout-vertical" type="checkbox">
+           パネルを左上から縦方向に並べる（オフ: 左から右）
+       </label>
+       <div class="grid grid-cols-2 gap-3 mb-4">
+           <label class="text-xs text-slate-300">LOD 1 → 2 の幅 (px)
+               <input id="settings-lod2-input" type="number" min="1" max="99999" step="1" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100">
+           </label>
+           <label class="text-xs text-slate-300">LOD 2 → 3 の幅 (px)
+               <input id="settings-lod3-input" type="number" min="2" max="100000" step="1" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100">
+           </label>
+       </div>
+       <label class="block text-xs text-slate-300 mb-4">ホイール連続操作時のズーム加速度（0～1、0で無効）
+           <input id="settings-zoom-acceleration" type="number" min="0" max="1" step="0.1" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100">
+       </label>
+       <p id="settings-error" role="alert" class="hidden text-xs text-rose-400 mb-3"></p>
        <p class="text-xs text-slate-400 mb-3 leading-relaxed">
            ズームしても中身が自動展開されず、<strong class="text-blue-400">クリックした時のみ展開する</strong> ファイルやフォルダの条件を入力してください。書式は <code class="bg-slate-900 px-1 py-0.5 rounded text-amber-300 font-mono text-[11px]">.gitignore</code> と同じです。
        </p>
@@ -302,6 +346,9 @@
         <p class="text-sm text-blue-300 mt-1">Multi-root 16:9 flat zoom panels</p>
     </div>
 
+    <div id="status-toast" role="status" aria-live="polite" aria-atomic="true"
+         class="hidden fixed right-4 bottom-4 z-[60] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-600 bg-slate-900 px-4 py-3 text-xs text-slate-100 shadow-xl break-all pointer-events-none"></div>
+
     <script>
         let ipcRenderer = null;
         try {
@@ -314,8 +361,24 @@
         const canvas = document.getElementById('viewport-canvas');
         const ctx = canvas.getContext('2d');
 
+        let statusToastTimer = null;
+        function showStatus(message) {
+            const toast = document.getElementById('status-toast');
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            if (statusToastTimer !== null) clearTimeout(statusToastTimer);
+            statusToastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                statusToastTimer = null;
+            }, 4000);
+        }
+
+        const pdfScript = document.getElementById('pdfjs-script');
+        const pdfBaseUrl = pdfScript && pdfScript.src
+            ? (pdfScript.src.includes('cdnjs.cloudflare.com') ? 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/' : new URL('node_modules/pdfjs-dist/', document.baseURI).href)
+            : '';
         if (window.pdfjsLib) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            pdfjsLib.GlobalWorkerOptions.workerSrc = pdfBaseUrl + (pdfBaseUrl.includes('cdnjs.cloudflare.com') ? 'pdf.worker.min.js' : 'build/pdf.worker.min.js');
         }
 
         // Helper: Convert local file path to safe file:// URI handling special characters (#, ?, Japanese)
@@ -356,20 +419,34 @@
             }
             lruCacheList.push({ node, key });
 
-            if (lruCacheList.length > MAX_LRU_CACHE) {
-                const oldest = lruCacheList.shift();
-                if (oldest && oldest.node) {
-                    oldest.node[oldest.key] = null; // Free RAM/VRAM
-                }
+            trimLruCache();
+        }
+
+        function trimLruCache() {
+            while (lruCacheList.length > MAX_LRU_CACHE) {
+                const index = lruCacheList.findIndex(item => item.node.cacheVisibleGeneration !== state.renderGeneration);
+                if (index < 0) break;
+                const oldest = lruCacheList.splice(index, 1)[0];
+                oldest.node[oldest.key] = null;
             }
         }
 
-        // Helper: Dynamic LOD Threshold calculation based on sibling item count in parent folder
-        function getPreviewThreshold(node) {
-            const siblingCount = (node.parent && node.parent.children) ? node.parent.children.length : 1;
-            if (siblingCount >= 100) return 600; // Requires deep zoom if > 100 items
-            if (siblingCount >= 30) return 400;  // Moderate zoom if > 30 items
-            return 240;                          // Default zoom threshold
+        const DEFAULT_LOD_THRESHOLDS = { level2: 240, level3: 550 };
+        let lastZoomWheelTime = -Infinity;
+        let zoomWheelDirection = 0;
+        let zoomWheelRepeats = 0;
+
+        function validZoomAcceleration(value) {
+            return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+        }
+
+        function validLodThresholds(value) {
+            return value && Number.isInteger(value.level2) && Number.isInteger(value.level3) &&
+                value.level2 >= 1 && value.level2 < value.level3 && value.level3 <= 100000;
+        }
+
+        function getPreviewThreshold() {
+            return state.lodThresholds.level2;
         }
 
         const state = {
@@ -382,7 +459,18 @@
             isLoadingFolder: false,
             selectedContextNode: null,
             selectedNode: null,
-            clipboard: null, // { action: 'cut'|'copy', node: Node }
+            lodThresholds: { ...DEFAULT_LOD_THRESHOLDS },
+            layoutDirection: 'horizontal',
+            zoomAcceleration: 0,
+            zoomAccelerationChanged: false,
+            textEncoding: 'utf-8',
+            videoVolume: 1,
+            videoVolumeChanged: false,
+            renderGeneration: 0,
+            visibleVideos: new Set(),
+            videoFrameRequested: false,
+            videoControlDrag: null,
+            clipboard: null, // { action: 'cut'|'copy'|'shortcut', node: Node }
        activeModalCallback: null,
        ignoreRulesText: '',
        parsedIgnoreRules: []
@@ -458,10 +546,43 @@
        const saved = localStorage.getItem('fractal_ignore_rules');
        state.ignoreRulesText = (saved !== null) ? saved : DEFAULT_IGNORE_RULES;
        state.parsedIgnoreRules = parseGitignoreRules(state.ignoreRulesText);
+       const savedLod = localStorage.getItem('fractal_lod_thresholds');
+       if (savedLod !== null) {
+           try {
+               const thresholds = JSON.parse(savedLod);
+               if (!validLodThresholds(thresholds)) throw new Error('Invalid LOD thresholds');
+               state.lodThresholds = thresholds;
+           } catch (e) {
+               console.error('Failed to load LOD settings:', e);
+           }
+           const savedLayout = localStorage.getItem('fractal_layout_direction');
+           if (savedLayout === 'horizontal' || savedLayout === 'vertical') state.layoutDirection = savedLayout;
+           else if (savedLayout !== null) console.error('Invalid layout direction:', savedLayout);
+       }
+       const savedVolume = localStorage.getItem('fractal_video_volume');
+       if (savedVolume !== null && !state.videoVolumeChanged) {
+           const volume = Number(savedVolume);
+           if (savedVolume.trim() !== '' && Number.isFinite(volume) && volume >= 0 && volume <= 1) {
+               state.videoVolume = volume;
+           } else {
+               console.error('Invalid saved video volume:', savedVolume);
+           }
+       }
+       const savedAcceleration = localStorage.getItem('fractal_zoom_acceleration');
+       if (savedAcceleration !== null && !state.zoomAccelerationChanged) {
+           const acceleration = Number(savedAcceleration);
+           if (savedAcceleration.trim() !== '' && validZoomAcceleration(acceleration)) state.zoomAcceleration = acceleration;
+           else console.error('Invalid zoom acceleration:', savedAcceleration);
+       }
    }
 
    function openSettingsModal() {
        document.getElementById('settings-ignore-input').value = state.ignoreRulesText;
+       document.getElementById('settings-lod2-input').value = state.lodThresholds.level2;
+       document.getElementById('settings-lod3-input').value = state.lodThresholds.level3;
+       document.getElementById('settings-layout-vertical').checked = state.layoutDirection === 'vertical';
+       document.getElementById('settings-zoom-acceleration').value = state.zoomAcceleration;
+       document.getElementById('settings-error').classList.add('hidden');
        document.getElementById('settings-modal').classList.remove('hidden');
    }
 
@@ -471,20 +592,47 @@
 
     async function saveSettingsRules() {
        const inputVal = document.getElementById('settings-ignore-input').value;
+       const level2Input = document.getElementById('settings-lod2-input').value;
+       const level3Input = document.getElementById('settings-lod3-input').value;
+       const lodThresholds = { level2: Number(level2Input), level3: Number(level3Input) };
+       const layoutDirection = document.getElementById('settings-layout-vertical').checked ? 'vertical' : 'horizontal';
+       const accelerationInput = document.getElementById('settings-zoom-acceleration').value;
+       const zoomAcceleration = Number(accelerationInput);
+       const errorEl = document.getElementById('settings-error');
+       try {
+           if (!level2Input || !level3Input || !validLodThresholds(lodThresholds)) {
+               throw new Error('LODの幅は1以上100000以下の整数で、LOD 2をLOD 3より小さくしてください。');
+           }
+           if (accelerationInput.trim() === '' || !validZoomAcceleration(zoomAcceleration)) {
+               throw new Error('ズーム加速度は0以上1以下の数値を入力してください。');
+           }
+           if (ipcRenderer) {
+               const result = await ipcRenderer.invoke('store:saveSettings', { ignoreRulesText: inputVal, lodThresholds, layoutDirection, zoomAcceleration });
+               if (!result.success) throw new Error(result.error || '設定ファイルに保存できませんでした。');
+           } else {
+               localStorage.setItem('fractal_ignore_rules', inputVal);
+               localStorage.setItem('fractal_lod_thresholds', JSON.stringify(lodThresholds));
+               localStorage.setItem('fractal_layout_direction', layoutDirection);
+               localStorage.setItem('fractal_zoom_acceleration', String(zoomAcceleration));
+           }
+       } catch (e) {
+           console.error('Settings save error:', e);
+           errorEl.textContent = e.message;
+           errorEl.classList.remove('hidden');
+           return;
+       }
        state.ignoreRulesText = inputVal;
        state.parsedIgnoreRules = parseGitignoreRules(inputVal);
-        
-        if (ipcRenderer) {
-            await ipcRenderer.invoke('store:saveIgnoreRules', inputVal);
-        } else {
-       localStorage.setItem('fractal_ignore_rules', inputVal);
-        }
+       state.lodThresholds = lodThresholds;
+       state.layoutDirection = layoutDirection;
+       state.zoomAcceleration = zoomAcceleration;
+       state.zoomAccelerationChanged = true;
+       if (state.rootNode) layoutNodeHierarchy(state.rootNode, 0, 0, 1600, 900, 0);
 
        closeSettingsModal();
 
-       document.getElementById('status-text').textContent = '自動展開対象外ルールを更新しました';
+       showStatus('設定を更新しました');
        renderScene();
-       setTimeout(() => updateStatusText(), 2500);
    }
 
         function initCanvases() {
@@ -536,12 +684,13 @@
                 sortNodeChildren(node);
 
                 const headerH = height * (depth === 0 ? 0.08 : 0.13);
-                const pad = Math.min(6, Math.max(0.0001, width * 0.008));
+                const pad = Math.min(6, width * 0.008, height * 0.05);
+                const gapRatio = 0.1;
 
                 const contentX = x + pad;
                 const contentY = y + headerH + pad;
-                const contentW = Math.max(0.001, width - pad * 2);
-                const contentH = Math.max(0.001, height - headerH - pad * 2);
+                const contentW = width - pad * 2;
+                const contentH = height - headerH - pad * 2;
 
                 const count = node.children.length;
                 const targetAspect = 16 / 9;
@@ -551,25 +700,21 @@
                 let maxCellArea = -1;
                 let bestCellW = 0;
                 let bestCellH = 0;
+                let bestGap = 0;
 
                 for (let cols = 1; cols <= count; cols++) {
                     const rows = Math.ceil(count / cols);
                     
-                    const totalPadW = (cols - 1) * pad;
-                    const totalPadH = (rows - 1) * pad;
-
-                    const availCellW = (contentW - totalPadW) / cols;
-                    const availCellH = (contentH - totalPadH) / rows;
-
-                    if (availCellW <= 0 || availCellH <= 0) continue;
-
-                    let cellW = availCellW;
-                    let cellH = cellW / targetAspect;
-
-                    if (cellH > availCellH) {
-                        cellH = availCellH;
-                        cellW = cellH * targetAspect;
-                    }
+                    const proportionalHeight = Math.min(
+                        contentW / (cols * targetAspect + (cols - 1) * gapRatio),
+                        contentH / (rows + (rows - 1) * gapRatio)
+                    );
+                    const gap = Math.min(pad, proportionalHeight * gapRatio);
+                    const cellH = Math.min(
+                        (contentW - (cols - 1) * gap) / (cols * targetAspect),
+                        (contentH - (rows - 1) * gap) / rows
+                    );
+                    const cellW = cellH * targetAspect;
 
                     if (cellW > 0 && cellH > 0) {
                         const area = cellW * cellH;
@@ -579,6 +724,7 @@
                             bestRows = rows;
                             bestCellW = cellW;
                             bestCellH = cellH;
+                            bestGap = gap;
                         }
                     }
                 }
@@ -586,36 +732,39 @@
                 if (maxCellArea <= 0 || bestCellW <= 0 || bestCellH <= 0) {
                     bestCols = Math.ceil(Math.sqrt(count));
                     bestRows = Math.ceil(count / bestCols);
-                    bestCellW = Math.max(0.001, (contentW - (bestCols - 1) * pad) / bestCols);
-                    bestCellH = Math.max(0.001, bestCellW / targetAspect);
-                    if ((bestRows * bestCellH + (bestRows - 1) * pad) > contentH) {
-                        bestCellH = Math.max(0.001, (contentH - (bestRows - 1) * pad) / bestRows);
-                        bestCellW = Math.max(0.001, bestCellH * targetAspect);
-                    }
+                    bestCellH = Math.min(contentW / (bestCols * targetAspect), contentH / bestRows);
+                    bestCellW = bestCellH * targetAspect;
+                    bestGap = 0;
                 }
 
-                const gridTotalW = bestCols * bestCellW + (bestCols - 1) * pad;
-                const gridTotalH = bestRows * bestCellH + (bestRows - 1) * pad;
+                const gridTotalW = bestCols * bestCellW + (bestCols - 1) * bestGap;
+                const gridTotalH = bestRows * bestCellH + (bestRows - 1) * bestGap;
 
                 const startX = contentX + Math.max(0, (contentW - gridTotalW) / 2);
                 const startY = contentY + Math.max(0, (contentH - gridTotalH) / 2);
 
                 for (let i = 0; i < count; i++) {
-                    const r = Math.floor(i / bestCols);
-                    const c = i % bestCols;
+                    const r = state.layoutDirection === 'vertical' ? i % bestRows : Math.floor(i / bestCols);
+                    const c = state.layoutDirection === 'vertical' ? Math.floor(i / bestRows) : i % bestCols;
 
-                    const childX = startX + c * (bestCellW + pad);
-                    const childY = startY + r * (bestCellH + pad);
+                    const childX = startX + c * (bestCellW + bestGap);
+                    const childY = startY + r * (bestCellH + bestGap);
 
                     layoutNodeHierarchy(node.children[i], childX, childY, bestCellW, bestCellH, depth + 1);
                 }
             }
         }
 
-        async function triggerLazyFolderScan(node, forceReScan = false) {
-            if ((node.scanned && !forceReScan) || node.isScanning) return;
+        function triggerLazyFolderScan(node, forceReScan = false) {
+            if (node.isScanning) return node.folderScanPromise;
+            if (node.scanned && !forceReScan) return Promise.resolve();
+            node.folderScanPromise = scanFolder(node);
+            return node.folderScanPromise;
+        }
 
+        async function scanFolder(node) {
             node.isScanning = true;
+            node.scanError = null;
             renderScene();
 
             if (ipcRenderer && node.nativePath) {
@@ -652,8 +801,12 @@
                         if (state.rootNode) {
                             layoutNodeHierarchy(state.rootNode, 0, 0, 1600, 900, 0);
                         }
+                    } else {
+                        node.scanError = res.error || 'フォルダを読み込めませんでした。';
+                        console.error('On-demand scan error:', node.scanError);
                     }
                 } catch (e) {
+                    node.scanError = e.message;
                     console.error('On-demand scan error:', e);
                 } finally {
                     node.scanned = true;
@@ -696,6 +849,7 @@
                         layoutNodeHierarchy(state.rootNode, 0, 0, 1600, 900, 0);
                     }
                 } catch(e) {
+                    node.scanError = e.message;
                     console.error('Handle scan error:', e);
                 } finally {
                     node.scanned = true;
@@ -718,20 +872,25 @@
 
             try {
                 let entryList = [];
+                let structureRead = false;
 
                 // 1. Native High-Speed ZIP Structure Scanner via Electron IPC (Bypasses 2GB limit)
                 if (ipcRenderer && node.nativePath && node.ext === 'zip') {
                     const res = await ipcRenderer.invoke('fs:readZipStructure', node.nativePath);
                     if (res.success && res.entries) {
                         entryList = res.entries;
+                        structureRead = true;
                     } else if (res.error) {
                         throw new Error(res.error);
                     }
                 }
 
                 // 2. Web / JSZip Fallback Scanner
-                if (entryList.length === 0 && window.JSZip) {
+                if (!structureRead && window.JSZip) {
                     let arrayBuffer = null;
+                    if (node.inArchive) {
+                        arrayBuffer = await (await readArchiveBlob(node)).arrayBuffer();
+                    }
                     if (typeof require !== 'undefined') {
                         const fs = require('fs');
                         if (node.nativePath && fs.existsSync(node.nativePath)) {
@@ -752,15 +911,20 @@
 
                     if (arrayBuffer) {
                         const zip = await JSZip.loadAsync(arrayBuffer);
+                        node.zipObject = zip;
                         entryList = Object.keys(zip.files).map(relPath => ({
                             path: relPath,
                             isDir: zip.files[relPath].dir
                         }));
+                        structureRead = true;
                     }
                 }
 
-                if (entryList.length > 0) {
+                if (!structureRead) throw new Error('ZIP structure could not be read');
+                {
                     node.rawChildren = [];
+                    node.children = [];
+                    node.archiveError = null;
                     const dirMap = { '': node };
 
                     for (const item of entryList) {
@@ -787,7 +951,10 @@
                                     rawChildren: [],
                                     x: 0, y: 0, width: 1600, height: 900,
                                     depth: currentParent.depth + 1,
-                                    inArchive: true, // Mark node as archive child (always Level 1)
+                                    inArchive: true,
+                                    isHidden: isItemHidden(part),
+                                    archiveNode: node,
+                                    archivePath: item.path,
                                     parent: currentParent
                                 };
                                 if (!currentParent.rawChildren) currentParent.rawChildren = [];
@@ -830,57 +997,115 @@
                 node.scannedArchive = true;
                 renderScene();
                 renderTreeView();
+                if (state.selectedNode === node) updatePropertiesPanel();
             }
+        }
+
+        const MAX_ZIP_PREVIEW_BYTES = 512 * 1024 * 1024;
+        const MEDIA_MIME_TYPES = {
+            png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+            svg: 'image/svg+xml', webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon',
+            mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+            mkv: 'video/x-matroska', avi: 'video/x-msvideo', flv: 'video/x-flv', wmv: 'video/x-ms-wmv',
+            pdf: 'application/pdf'
+        };
+
+        async function readArchiveBlob(node) {
+            const archive = node.archiveNode;
+            if (!archive || !node.archivePath) throw new Error('ZIP内ファイルの場所が不明です');
+            let data;
+            if (ipcRenderer && archive.nativePath) {
+                const result = await ipcRenderer.invoke('fs:readZipEntry', {
+                    zipPath: archive.nativePath, entryPath: node.archivePath
+                });
+                if (!result.success) throw new Error(result.error || 'ZIP内ファイルを読み込めませんでした');
+                data = result.data;
+            } else {
+                const entry = archive.zipObject && archive.zipObject.file(node.archivePath);
+                if (!entry) throw new Error('ZIP内ファイルが見つかりません');
+                if (entry._data && entry._data.uncompressedSize > MAX_ZIP_PREVIEW_BYTES) {
+                    throw new Error('ZIP内ファイルがプレビュー上限の512 MiBを超えています');
+                }
+                data = await entry.async('uint8array');
+            }
+            if (data.byteLength > MAX_ZIP_PREVIEW_BYTES) {
+                throw new Error('ZIP内ファイルがプレビュー上限の512 MiBを超えています');
+            }
+            return new Blob([data], { type: MEDIA_MIME_TYPES[node.ext] || 'application/octet-stream' });
         }
 
         async function triggerLazyFileContentLoad(node) {
-            if (node.inArchive || node.contentLoaded || node.isContentLoading) return;
+            if (node.contentLoaded || node.isContentLoading || node.contentError) return;
             if (node.isOnlineOnly && !node.isManualLoaded) return;
 
             node.isContentLoading = true;
-
-            if (ipcRenderer && node.nativePath && TEXT_EXTS.includes(node.ext)) {
-                try {
+            try {
+                if (node.inArchive && TEXT_EXTS.includes(node.ext)) {
+                    node.textBytes = new Uint8Array(await (await readArchiveBlob(node)).slice(0, 524288).arrayBuffer());
+                } else if (ipcRenderer && node.nativePath && TEXT_EXTS.includes(node.ext)) {
                     const res = await ipcRenderer.invoke('fs:readFilePreview', { filePath: node.nativePath });
-                    if (res.success) {
-                        node.content = res.content;
-                    }
-                } catch(e) {}
-            } else if (node.fileHandle && TEXT_EXTS.includes(node.ext)) {
-                try {
+                    if (!res.success) throw new Error(res.error || 'ファイルを読み込めませんでした');
+                    node.textBytes = new Uint8Array(res.data);
+                } else if (node.fileHandle && TEXT_EXTS.includes(node.ext)) {
                     const file = await node.fileHandle.getFile();
-                    node.content = await file.text();
-                } catch(e) {}
-            } else if (node.fileObj && TEXT_EXTS.includes(node.ext)) {
-                try {
-                    node.content = await node.fileObj.text();
-                } catch(e) {}
+                    node.textBytes = new Uint8Array(await file.slice(0, 524288).arrayBuffer());
+                } else if (node.fileObj && TEXT_EXTS.includes(node.ext)) {
+                    node.textBytes = new Uint8Array(await node.fileObj.slice(0, 524288).arrayBuffer());
+                } else if (TEXT_EXTS.includes(node.ext)) {
+                    throw new Error('ファイルの読み込み元が見つかりません');
+                }
+                if (node.textBytes) decodeTextContent(node);
+                node.contentLoaded = true;
+            } catch (e) {
+                console.error('Text preview error:', e);
+                node.contentError = e.message || 'ファイルを読み込めませんでした';
+            } finally {
+                node.isContentLoading = false;
+                renderScene();
             }
+        }
 
-            node.contentLoaded = true;
-            node.isContentLoading = false;
-            renderScene();
+        function decodeTextContent(node) {
+            if (node.textBytes && node.contentEncoding !== state.textEncoding) {
+                node.content = new TextDecoder(state.textEncoding).decode(node.textBytes);
+                node.contentEncoding = state.textEncoding;
+            }
+        }
+
+        function setTextEncoding(encoding) {
+            try {
+                new TextDecoder(encoding);
+                state.textEncoding = encoding;
+                renderScene();
+            } catch (e) {
+                console.error('Text encoding error:', e);
+                document.getElementById('text-encoding').value = state.textEncoding;
+                showStatus('文字コードを変更できませんでした');
+            }
         }
 
         async function triggerLazyPdfLoad(node) {
-            if (node.inArchive || node.pdfDoc || node.isPdfLoading || !window.pdfjsLib) return;
+            if (node.pdfDoc || node.isPdfLoading || node.pdfError) return;
             if (node.isOnlineOnly && !node.isManualLoaded) return;
 
             node.isPdfLoading = true;
             node.currentPage = node.currentPage || 1;
 
             const pdfParams = {
-                cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+                cMapUrl: pdfBaseUrl + 'cmaps/',
                 cMapPacked: true
             };
 
             try {
+                if (!window.pdfjsLib) throw new Error('PDFライブラリを読み込めませんでした');
                 let loadingTask = null;
-                if (ipcRenderer && node.nativePath) {
-                    loadingTask = pdfjsLib.getDocument({
-                        url: formatFileUrl(node.nativePath),
-                        ...pdfParams
-                    });
+                if (node.inArchive) {
+                    const buffer = await (await readArchiveBlob(node)).arrayBuffer();
+                    loadingTask = pdfjsLib.getDocument({ data: buffer, ...pdfParams });
+                } else if (ipcRenderer && node.nativePath) {
+                    const result = await ipcRenderer.invoke('fs:readPdf', node.nativePath);
+                    if (!result.success) throw new Error(result.error || 'PDFを読み込めませんでした');
+                    loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(result.data), ...pdfParams });
                 } else if (node.fileHandle) {
                     const file = await node.fileHandle.getFile();
                     const buffer = await file.arrayBuffer();
@@ -900,10 +1125,12 @@
                     node.pdfDoc = await loadingTask.promise;
                     node.totalPages = node.pdfDoc.numPages;
                     await renderPdfPageToCache(node, node.currentPage);
+                } else {
+                    throw new Error('PDFの読み込み元が見つかりません');
                 }
             } catch (e) {
                 console.error('PDF load error:', e);
-                node.pdfError = true;
+                node.pdfError = e.message || true;
             } finally {
                 node.isPdfLoading = false;
                 renderScene();
@@ -911,7 +1138,8 @@
         }
 
         async function renderPdfPageToCache(node, pageNum) {
-            if (!node.pdfDoc) return;
+            if (!node.pdfDoc || node.isPdfPageRendering || node.pdfError) return;
+            node.isPdfPageRendering = true;
             try {
                 const page = await node.pdfDoc.getPage(pageNum);
                 const viewport = page.getViewport({ scale: 1.5 });
@@ -923,9 +1151,170 @@
 
                 touchLruCache(node, 'pdfPageCanvas', offCanvas);
                 node.cachedPageNum = pageNum;
-                renderScene();
             } catch(e) {
                 console.error('PDF page render error:', e);
+                node.pdfError = e.message || true;
+            } finally {
+                node.isPdfPageRendering = false;
+                renderScene();
+            }
+        }
+
+        function changePdfPage(node, delta) {
+            if (!node.pdfDoc) return;
+            const page = Math.max(1, Math.min(node.totalPages, (node.currentPage || 1) + delta));
+            if (page !== node.currentPage) {
+                node.currentPage = page;
+                renderPdfPageToCache(node, page);
+                renderScene();
+            }
+        }
+
+        function getPdfControls(px, py, pw, ph) {
+            const width = Math.min(64, Math.max(32, pw * 0.14));
+            const height = Math.min(30, Math.max(12, (ph - 16) / 3));
+            const x = px + 6;
+            const y = py + 6;
+            return {
+                width: width + 12,
+                previous: { x, y, width, height },
+                next: { x, y: y + height * 2, width, height }
+            };
+        }
+
+        function getPdfControlAtPosition(node, x, y) {
+            if (!node || node.ext !== 'pdf' || !node.pdfDoc) return 0;
+            const width = node.width * state.transform.scale;
+            if (width < state.lodThresholds.level3) return 0;
+            const height = node.height * state.transform.scale;
+            const px = node.x * state.transform.scale + state.transform.x;
+            const py = node.y * state.transform.scale + state.transform.y + height * 0.18;
+            const controls = getPdfControls(px, py, width, height * 0.82);
+            for (const [rect, delta] of [[controls.previous, -1], [controls.next, 1]]) {
+                if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) return delta;
+            }
+            return 0;
+        }
+
+        function drawPdfControls(node, controls) {
+            for (const [rect, label, enabled] of [
+                [controls.previous, '▲', node.currentPage > 1],
+                [controls.next, '▼', node.currentPage < node.totalPages]
+            ]) {
+                ctx.fillStyle = enabled ? '#334155' : '#1e293b';
+                ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+                ctx.strokeStyle = enabled ? '#38bdf8' : '#475569';
+                ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+                ctx.fillStyle = enabled ? '#f8fafc' : '#64748b';
+                ctx.font = '14px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(label, rect.x + rect.width / 2, rect.y + rect.height * 0.7);
+            }
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${node.currentPage || 1} / ${node.totalPages}`, controls.previous.x + controls.previous.width / 2,
+                controls.previous.y + controls.previous.height * 1.65);
+            ctx.textAlign = 'left';
+        }
+
+        function getVideoControls(px, py, pw, ph) {
+            const barHeight = Math.min(42, ph);
+            const y = py + ph - barHeight;
+            const playWidth = Math.min(42, pw * 0.12);
+            const volumeWidth = Math.min(110, pw * 0.23);
+            return {
+                bar: { x: px, y, width: pw, height: barHeight },
+                play: { x: px, y, width: playWidth, height: barHeight },
+                seek: { x: px + playWidth + 8, y, width: Math.max(1, pw - playWidth - volumeWidth - 24), height: barHeight },
+                volume: { x: px + pw - volumeWidth - 8, y, width: volumeWidth, height: barHeight }
+            };
+        }
+
+        function videoControlsForNode(node) {
+            if (!node || state.selectedNode !== node || !VIDEO_EXTS.includes(node.ext) ||
+                node.width * state.transform.scale < state.lodThresholds.level3 ||
+                (node.isOnlineOnly && !node.isManualLoaded)) return null;
+            const x = node.x * state.transform.scale + state.transform.x;
+            const y = node.y * state.transform.scale + state.transform.y;
+            const width = node.width * state.transform.scale;
+            const height = node.height * state.transform.scale;
+            return getVideoControls(x, y + height * 0.18, width, height * 0.82);
+        }
+
+        function videoControlAt(node, x, y) {
+            const controls = videoControlsForNode(node);
+            if (!controls) return null;
+            for (const name of ['play', 'seek', 'volume', 'bar']) {
+                const rect = controls[name];
+                if (x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height) return name;
+            }
+            return null;
+        }
+
+        function updateVideoControl(node, control, x) {
+            const video = node.videoObj;
+            const controls = videoControlsForNode(node);
+            if (!video || !controls) return;
+            const rect = controls[control];
+            if (!rect) return;
+            const ratio = Math.max(0, Math.min(1, (x - rect.x) / rect.width));
+            if (control === 'seek' && Number.isFinite(video.duration) && video.duration > 0) {
+                video.currentTime = ratio * video.duration;
+                node.videoPosition = video.currentTime;
+            } else if (control === 'volume') {
+                state.videoVolume = ratio;
+                state.videoVolumeChanged = true;
+                video.volume = ratio;
+            }
+            renderScene();
+        }
+
+        function drawVideoControls(node, px, py, pw, ph) {
+            const controls = getVideoControls(px, py, pw, ph);
+            const video = node.videoObj;
+            const formatTime = seconds => {
+                if (!Number.isFinite(seconds)) return '--:--';
+                const minutes = Math.floor(seconds / 60);
+                return `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+            };
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+            ctx.fillRect(controls.bar.x, controls.bar.y, controls.bar.width, controls.bar.height);
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.font = '16px "Inter", sans-serif';
+            ctx.fillText(node.videoUserPaused || (video && video.ended) ? '▶' : '❚❚',
+                controls.play.x + controls.play.width / 2, controls.bar.y + controls.bar.height * 0.66);
+            ctx.textAlign = 'left';
+            ctx.font = '10px "JetBrains Mono", monospace';
+            ctx.fillText(`${formatTime(video && video.currentTime)} / ${formatTime(video && video.duration)}`,
+                controls.seek.x, controls.bar.y + controls.bar.height * 0.36, controls.seek.width);
+            ctx.fillText(`VOL ${Math.round(state.videoVolume * 100)}%`,
+                controls.volume.x, controls.bar.y + controls.bar.height * 0.36, controls.volume.width);
+            for (const [rect, value, color] of [
+                [controls.seek, video && Number.isFinite(video.duration) && video.duration > 0 ? video.currentTime / video.duration : 0, '#38bdf8'],
+                [controls.volume, state.videoVolume, '#fbbf24']
+            ]) {
+                const y = rect.y + rect.height * 0.72;
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(rect.x, y - 2, rect.width, 4);
+                ctx.fillStyle = color;
+                ctx.fillRect(rect.x, y - 2, rect.width * Math.max(0, Math.min(1, value)), 4);
+            }
+            ctx.textAlign = 'left';
+        }
+
+        async function saveVideoVolume() {
+            try {
+                if (ipcRenderer) {
+                    const result = await ipcRenderer.invoke('store:saveVideoVolume', state.videoVolume);
+                    if (!result.success) throw new Error(result.error || '動画の音量を保存できませんでした。');
+                } else {
+                    localStorage.setItem('fractal_video_volume', String(state.videoVolume));
+                }
+            } catch (e) {
+                console.error('Video volume save error:', e);
+                showStatus('動画の音量を保存できませんでした');
             }
         }
 
@@ -957,7 +1346,7 @@
            }
        }
 
-       document.getElementById('status-text').textContent = nodeToScan ? `Refreshing "${nodeToScan.name}"...` : 'Refreshing Workspace...';
+       showStatus(nodeToScan ? `Refreshing "${nodeToScan.name}"...` : 'Refreshing Workspace...');
 
        if (nodeToScan && nodeToScan.depth > 0) {
            nodeToScan.scanned = false;
@@ -988,9 +1377,55 @@
        }, 600);
    }
 
+        const pendingPreviewLoads = new Map();
+        const activePreviewLoads = new Set();
+        const MAX_CONCURRENT_PREVIEW_LOADS = 4;
+        let previewPumpScheduled = false;
+
+        function queuePreviewLoad(node, load) {
+            if (activePreviewLoads.has(node)) return;
+            pendingPreviewLoads.set(node, { node, load, generation: state.renderGeneration });
+        }
+
+        function schedulePreviewLoads() {
+            for (const [node, task] of pendingPreviewLoads) {
+                if (task.generation !== state.renderGeneration) pendingPreviewLoads.delete(node);
+            }
+            if (previewPumpScheduled || pendingPreviewLoads.size === 0) return;
+            previewPumpScheduled = true;
+            queueMicrotask(() => {
+                previewPumpScheduled = false;
+                while (activePreviewLoads.size < MAX_CONCURRENT_PREVIEW_LOADS && pendingPreviewLoads.size) {
+                    const distance = node => {
+                        const x = (node.x + node.width / 2) * state.transform.scale + state.transform.x - canvas.width / 2;
+                        const y = (node.y + node.height / 2) * state.transform.scale + state.transform.y - canvas.height / 2;
+                        return x * x + y * y;
+                    };
+                    const tasks = [...pendingPreviewLoads.values()].sort((a, b) =>
+                        (a.node === state.selectedNode ? 0 : 1) - (b.node === state.selectedNode ? 0 : 1) ||
+                        distance(a.node) - distance(b.node));
+                    const task = tasks[0];
+                    const backgroundCount = [...activePreviewLoads].filter(node => node !== state.selectedNode).length;
+                    if (task.node !== state.selectedNode && backgroundCount >= MAX_CONCURRENT_PREVIEW_LOADS - 1) break;
+                    pendingPreviewLoads.delete(task.node);
+                    activePreviewLoads.add(task.node);
+                    Promise.resolve().then(task.load).catch(error => {
+                        console.error('Preview scheduling error:', error);
+                        showStatus('プレビューを読み込めませんでした');
+                    }).finally(() => {
+                        activePreviewLoads.delete(task.node);
+                        renderScene();
+                    });
+                }
+            });
+        }
+
         function renderScene() {
+            state.renderGeneration++;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+            const previousVideos = state.visibleVideos;
+            state.visibleVideos = new Set();
             state.hasActiveVideoPlaying = false;
 
             ctx.strokeStyle = 'rgba(30, 41, 59, 0.4)';
@@ -1000,22 +1435,51 @@
             const offsetY = state.transform.y % gridSize;
 
             ctx.beginPath();
-            for (let x = offsetX; x < canvas.width; x += gridSize) {
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, canvas.height);
-            }
-            for (let y = offsetY; y < canvas.height; y += gridSize) {
-                ctx.moveTo(0, y);
-                ctx.lineTo(canvas.width, y);
+            if (gridSize >= 8) {
+                for (let x = offsetX; x < canvas.width; x += gridSize) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, canvas.height);
+                }
+                for (let y = offsetY; y < canvas.height; y += gridSize) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(canvas.width, y);
+                }
             }
             ctx.stroke();
 
             if (state.rootNode) {
                 renderNode(state.rootNode);
             }
+            trimLruCache();
 
-            if (state.hasActiveVideoPlaying) {
-                requestAnimationFrame(renderScene);
+            for (const node of previousVideos) {
+                if (!state.visibleVideos.has(node)) {
+                    if (node.videoObj) {
+                        if (state.selectedNode === node && Number.isFinite(node.videoObj.currentTime)) {
+                            node.videoPosition = node.videoObj.currentTime;
+                        }
+                        node.videoObj.pause();
+                        node.videoObj.onloadeddata = null;
+                        node.videoObj.onerror = null;
+                        node.videoObj.onseeked = null;
+                        node.videoObj.onended = null;
+                        node.videoObj.removeAttribute('src');
+                        node.videoObj.load();
+                        node.videoObj = null;
+                        if (node.finishVideoLoad) node.finishVideoLoad();
+                    }
+                    if (node.videoUrl) URL.revokeObjectURL(node.videoUrl);
+                    node.videoUrl = null;
+                }
+            }
+
+            schedulePreviewLoads();
+            if (state.hasActiveVideoPlaying && !state.videoFrameRequested) {
+                state.videoFrameRequested = true;
+                requestAnimationFrame(() => {
+                    state.videoFrameRequested = false;
+                    renderScene();
+                });
             }
         }
 
@@ -1046,6 +1510,7 @@
                               state.mouse.y >= screenY && state.mouse.y <= screenY + screenH;
             const isSelected = state.selectedNode === node;
             const isArchive = ARCHIVE_EXTS.includes(node.ext);
+            const borderInset = Math.min(2, screenH * 0.04);
 
             const previewThresholdW = getPreviewThreshold(node);
        const isIgnored = isIgnoredByRule(node);
@@ -1053,24 +1518,24 @@
             // ON-DEMAND LAZY SCAN TRIGGER FOR FOLDERS
             if (node.type === 'folder' && !node.scanned && !node.isScanning) {
            if (isSelected) {
-               triggerLazyFolderScan(node);
+               queuePreviewLoad(node, () => triggerLazyFolderScan(node));
            } else if (!isIgnored) {
                 if (node.isHidden) {
-                    if (isSelected) triggerLazyFolderScan(node);
+                    if (isSelected) queuePreviewLoad(node, () => triggerLazyFolderScan(node));
                 } else if (screenW >= 140) {
-                    triggerLazyFolderScan(node);
+                    queuePreviewLoad(node, () => triggerLazyFolderScan(node));
                 }
             }
        }
 
             // ON-DEMAND ARCHIVE SCAN TRIGGER FOR ARCHIVES
             if (isArchive && isSelected && !node.scannedArchive && !node.isScanningArchive) {
-                triggerLazyArchiveScan(node);
+                queuePreviewLoad(node, () => triggerLazyArchiveScan(node));
             }
 
             // ON-DEMAND FILE PREVIEW TRIGGER FOR FILES
-       if (node.type === 'file' && !isArchive && !node.inArchive && (!node.isOnlineOnly || node.isManualLoaded) && !node.contentLoaded && !node.isContentLoading && screenW >= previewThresholdW && (!isIgnored || isSelected)) {
-                triggerLazyFileContentLoad(node);
+       if (node.type === 'file' && TEXT_EXTS.includes(node.ext) && (!node.isOnlineOnly || node.isManualLoaded) && !node.contentLoaded && !node.isContentLoading && !node.contentError && screenW >= previewThresholdW && (!isIgnored || isSelected)) {
+                queuePreviewLoad(node, () => triggerLazyFileContentLoad(node));
             }
 
             ctx.save();
@@ -1079,23 +1544,16 @@
             ctx.clip();
 
             const isOnlinePending = node.type === 'file' && node.isOnlineOnly && !node.isManualLoaded;
-            const isForceIconOnly = (node.type === 'file' && node.isHidden && !isSelected) || node.inArchive;
+            const isForceIconOnly = node.type === 'file' && node.isHidden && !isSelected;
     
             // LEVEL 1: ICON-ONLY RENDER
             if (screenW < previewThresholdW || isForceIconOnly) {
-                if (node.videoObj) {
-                    node.videoObj.pause();
-                    node.videoObj.removeAttribute('src');
-                    node.videoObj.load();
-                    node.videoObj = null;
-                }
-
                 ctx.fillStyle = (node.type === 'folder' || isArchive) ? '#1e293b' : '#0f172a';
                 ctx.fillRect(screenX, screenY, screenW, screenH);
 
-                ctx.strokeStyle = isSelected ? '#f59e0b' : (isHovered ? '#3b82f6' : '#334155');
+                ctx.strokeStyle = isSelected ? '#fff7c2' : (isHovered ? '#3b82f6' : '#334155');
                 ctx.lineWidth = isSelected ? 3 : (isHovered ? 1.5 : 0.5);
-                ctx.strokeRect(screenX, screenY, screenW, screenH);
+                ctx.strokeRect(screenX + borderInset, screenY + borderInset, screenW - borderInset * 2, screenH - borderInset * 2);
 
                 if (screenW > 24) {
                     ctx.fillStyle = isSelected ? '#fbbf24' : (node.type === 'folder' ? '#60a5fa' : (node.isHidden ? '#64748b' : '#94a3b8'));
@@ -1111,17 +1569,19 @@
                     const label = icon + node.name;
                     ctx.fillText(label, screenX + 6, screenY + screenH * 0.5 + 4);
                 }
+                if (isSelected) drawSelectionGlow(screenX, screenY, screenW, screenH);
                 ctx.restore();
                 return;
             }
 
             // LEVEL 2 & 3: DETAILED PREVIEW RENDER
+            node.cacheVisibleGeneration = state.renderGeneration;
             ctx.fillStyle = (node.type === 'folder' || isArchive) ? '#0f172a' : '#090d16';
             ctx.fillRect(screenX, screenY, screenW, screenH);
 
-            ctx.strokeStyle = isSelected ? '#f59e0b' : (isHovered ? '#3b82f6' : '#1e293b');
+            ctx.strokeStyle = isSelected ? '#fff7c2' : (isHovered ? '#3b82f6' : '#1e293b');
             ctx.lineWidth = isSelected ? 3.5 : (isHovered ? 2 : 1);
-            ctx.strokeRect(screenX, screenY, screenW, screenH);
+            ctx.strokeRect(screenX + borderInset, screenY + borderInset, screenW - borderInset * 2, screenH - borderInset * 2);
 
             const headerH = screenH * ((node.type === 'folder' || isArchive) ? 0.13 : 0.18);
             ctx.fillStyle = isSelected ? 'rgba(245, 158, 11, 0.2)' : (isHovered ? 'rgba(59, 130, 246, 0.15)' : ((node.type === 'folder' || isArchive) ? '#1e293b' : '#0f172a'));
@@ -1152,9 +1612,9 @@
             ctx.fillText(iconChar + node.name, screenX + 10, screenY + headerH * 0.68);
 
             if (screenW > 180) {
-                let lodTag = screenW < 550 ? 'LOD 2: Preview' : 'LOD 3: Full';
+                let lodTag = screenW < state.lodThresholds.level3 ? 'LOD 2: Preview' : 'LOD 3: Full';
                 if (isSelected) lodTag = 'SELECTED';
-           else if (isIgnored && !node.scanned) lodTag = 'Click to Expand (Rule)';
+           else if (isIgnored && !node.scanned && !node.scannedArchive) lodTag = 'Click to Expand (Rule)';
                 else if (isOnlinePending) lodTag = 'Online Only (Box)';
                 else if (node.isScanning || node.isScanningArchive || node.isContentLoading) lodTag = 'scanning';
                 else if (node.type === 'folder' && node.scanned && (!node.children || node.children.length === 0)) lodTag = 'empty';
@@ -1169,7 +1629,7 @@
                 if (isOnlinePending) {
                     renderOnlineOnlyPlaceholderCard(node, ctx, screenX, screenY + headerH, screenW, screenH - headerH);
                 } else {
-                    renderFlatFilePreview(node, ctx, screenX, screenY + headerH, screenW, screenH - headerH);
+                    renderFlatFilePreview(node, ctx, screenX, screenY + headerH, screenW, screenH - headerH, isHovered, isSelected);
                 }
             }
 
@@ -1187,7 +1647,7 @@
                     ctx.textAlign = 'center';
                     ctx.fillText(isArchive ? 'extracting zip...' : 'scanning...', screenX + screenW / 2, screenY + headerH + (screenH - headerH) / 2);
                     ctx.textAlign = 'left';
-           } else if (isIgnored && !node.scanned) {
+           } else if (isIgnored && !node.scanned && !node.scannedArchive) {
                // IGNORED RULE PLACEHOLDER (ZOOM DOES NOT EXPAND AUTOMATICALY)
                ctx.fillStyle = '#f43f5e';
                ctx.font = `${Math.max(11, Math.min(18, screenW * 0.03))}px "JetBrains Mono", monospace`;
@@ -1214,6 +1674,17 @@
                 }
             }
 
+            if (isSelected) drawSelectionGlow(screenX, screenY, screenW, screenH);
+            ctx.restore();
+        }
+
+        function drawSelectionGlow(x, y, width, height) {
+            ctx.save();
+            ctx.strokeStyle = '#fff4bd';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = 'rgba(255, 190, 75, 0.9)';
+            ctx.shadowBlur = 14;
+            ctx.strokeRect(x + 3, y + 3, width - 6, height - 6);
             ctx.restore();
         }
 
@@ -1254,14 +1725,134 @@
             ctx.textAlign = 'left';
         }
 
-        function renderFlatFilePreview(node, ctx, px, py, pw, ph) {
-            const isLevel3 = pw >= 550;
+        async function getMediaSource(node) {
+            if (node.nativePath) return { url: formatFileUrl(node.nativePath), objectUrl: false };
+            const file = node.inArchive ? await readArchiveBlob(node) :
+                (node.fileObj || (node.fileHandle && await node.fileHandle.getFile()));
+            if (!file) throw new Error(`Media source unavailable: ${node.name}`);
+            return { url: URL.createObjectURL(file), objectUrl: true };
+        }
+
+        async function loadImagePreview(node) {
+            if (node.isImageLoading || node.imageError) return;
+            node.isImageLoading = true;
+            let source;
+            try {
+                source = await getMediaSource(node);
+                const img = new Image();
+                await new Promise(resolve => {
+                    img.onload = () => {
+                        if (source.objectUrl) URL.revokeObjectURL(source.url);
+                        const thumbnail = document.createElement('canvas');
+                        const scale = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight));
+                        thumbnail.width = Math.max(1, Math.round(img.naturalWidth * scale));
+                        thumbnail.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                        thumbnail.getContext('2d').drawImage(img, 0, 0, thumbnail.width, thumbnail.height);
+                        touchLruCache(node, 'imageThumbnail', thumbnail);
+                        if (node.width * state.transform.scale >= state.lodThresholds.level3) touchLruCache(node, 'imgObj', img);
+                        node.isImageLoading = false;
+                        renderScene();
+                        resolve();
+                    };
+                    img.onerror = () => {
+                        if (source.objectUrl) URL.revokeObjectURL(source.url);
+                        node.isImageLoading = false;
+                        node.imageError = true;
+                        console.error('Image preview failed:', node.name);
+                        renderScene();
+                        resolve();
+                    };
+                    img.src = source.url;
+                });
+            } catch (e) {
+                node.isImageLoading = false;
+                node.imageError = e.message || true;
+                console.error('Image preview failed:', e);
+                renderScene();
+            }
+        }
+
+        async function loadVideoPreview(node, video, finish) {
+            try {
+                const source = await getMediaSource(node);
+                if (node.videoObj !== video) {
+                    if (source.objectUrl) URL.revokeObjectURL(source.url);
+                    finish();
+                    return;
+                }
+                if (source.objectUrl) node.videoUrl = source.url;
+                video.src = source.url;
+                video.load();
+            } catch (e) {
+                node.videoError = e.message || true;
+                console.error('Video preview failed:', e);
+                renderScene();
+                finish();
+            }
+        }
+
+        function createVideoPreview(node) {
+            if (node.videoObj || node.videoError) return Promise.resolve();
+            return new Promise(resolve => {
+                const video = document.createElement('video');
+                node.videoObj = video;
+                video.muted = true;
+                video.preload = 'auto';
+                const finish = () => {
+                    if (node.finishVideoLoad === finish) node.finishVideoLoad = null;
+                    resolve();
+                };
+                node.finishVideoLoad = finish;
+                video.onloadeddata = () => {
+                    if (!video.initialPositionRestored) {
+                        video.initialPositionRestored = true;
+                        if (Number.isFinite(node.videoPosition) && Number.isFinite(video.duration)) {
+                            video.currentTime = Math.min(node.videoPosition, video.duration);
+                        }
+                    }
+                    if (!node.videoThumbnail && video.videoWidth && video.videoHeight) {
+                        const thumbnail = document.createElement('canvas');
+                        const scale = Math.min(1, 256 / Math.max(video.videoWidth, video.videoHeight));
+                        thumbnail.width = Math.max(1, Math.round(video.videoWidth * scale));
+                        thumbnail.height = Math.max(1, Math.round(video.videoHeight * scale));
+                        thumbnail.getContext('2d').drawImage(video, 0, 0, thumbnail.width, thumbnail.height);
+                        touchLruCache(node, 'videoThumbnail', thumbnail);
+                    }
+                    renderScene();
+                    finish();
+                };
+                video.onerror = () => {
+                    node.videoError = true;
+                    console.error('Video preview failed:', node.name, video.error);
+                    renderScene();
+                    finish();
+                };
+                video.onseeked = () => {
+                    if (!video.ended) node.videoRestartPending = false;
+                    renderScene();
+                };
+                video.onended = () => {
+                    if (state.selectedNode === node && node.width * state.transform.scale >= state.lodThresholds.level3 && !node.videoRestartPending) {
+                        node.videoUserPaused = true;
+                        node.videoPosition = video.currentTime;
+                    }
+                    renderScene();
+                };
+                renderScene();
+                loadVideoPreview(node, video, finish);
+            });
+        }
+
+        function renderFlatFilePreview(node, ctx, px, py, pw, ph, isHovered, isSelected) {
+            const isLevel3 = pw >= state.lodThresholds.level3;
 
             if (TEXT_EXTS.includes(node.ext)) {
+                decodeTextContent(node);
                 ctx.fillStyle = '#0f172a';
                 ctx.fillRect(px, py, pw, ph);
 
-                const sampleText = node.content || `// Content preview for ${node.name}\n// Zoom closer (Level 3) to view full file content.`;
+                const sampleText = node.contentError ? `[ERROR] ${node.contentError}` :
+                    (node.contentLoaded ? node.content : `// Content preview for ${node.name}\n// Zoom closer (Level 3) to view full file content.`);
                 const lines = sampleText.split('\n');
 
                 if (isLevel3) {
@@ -1312,20 +1903,17 @@
                 ctx.fillStyle = '#090d16';
                 ctx.fillRect(px, py, pw, ph);
 
-                if (!node.imgObj) {
-                    if (node.nativePath) {
-                        const img = new Image();
-                        img.src = formatFileUrl(node.nativePath);
-                        img.onload = () => renderScene();
-                        touchLruCache(node, 'imgObj', img);
-                    }
+                if ((isLevel3 && !node.imgObj) || (!isLevel3 && !node.imageThumbnail)) {
+                    if (!node.isImageLoading && !node.imageError) queuePreviewLoad(node, () => loadImagePreview(node));
                 }
 
-                if (node.imgObj && node.imgObj.complete && node.imgObj.naturalWidth > 0) {
+                const image = isLevel3 ? (node.imgObj || node.imageThumbnail) : (node.imageThumbnail || node.imgObj);
+                if (image) {
                     ctx.save();
-                    ctx.imageSmoothingEnabled = isLevel3;
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = isLevel3 ? 'high' : 'low';
 
-                    const imgRatio = node.imgObj.naturalWidth / node.imgObj.naturalHeight;
+                    const imgRatio = (image.naturalWidth || image.width) / (image.naturalHeight || image.height);
                     const panelRatio = pw / ph;
                     let dw = pw, dh = ph, dx = px, dy = py;
 
@@ -1337,40 +1925,64 @@
                         dx = px + (pw - dw) / 2;
                     }
 
-                    ctx.drawImage(node.imgObj, dx, dy, dw, dh);
+                    ctx.drawImage(image, dx, dy, dw, dh);
                     ctx.restore();
+                    if (node.imageError) {
+                        ctx.fillStyle = '#f87171';
+                        ctx.font = '12px "Inter", sans-serif';
+                        const reason = typeof node.imageError === 'string' ? ` ${node.imageError}` : '';
+                        ctx.fillText(`[IMAGE LOAD ERROR]${reason}`, px + 12, py + 20, pw - 24);
+                    }
                 } else {
                     ctx.fillStyle = '#64748b';
                     ctx.font = `${Math.max(10, pw * 0.02)}px "JetBrains Mono"`;
-                    ctx.fillText(`[IMAGE PREVIEW] ${node.name}`, px + 12, py + ph / 2);
+                    ctx.fillText(node.imageError ? `[IMAGE LOAD ERROR] ${node.imageError === true ? '' : node.imageError}` : `[IMAGE PREVIEW] ${node.name}`, px + 12, py + ph / 2);
                 }
             } else if (VIDEO_EXTS.includes(node.ext)) {
                 ctx.fillStyle = '#020617';
                 ctx.fillRect(px, py, pw, ph);
 
-                if (!node.videoObj && node.nativePath) {
-                    node.videoObj = document.createElement('video');
-                    node.videoObj.src = formatFileUrl(node.nativePath);
-                    node.videoObj.muted = true;
-                    node.videoObj.loop = true;
-                    node.videoObj.onloadeddata = () => renderScene();
+                const isFullPlayback = isLevel3 && isSelected;
+                const showVideo = isHovered || isFullPlayback;
+                const shouldPlay = showVideo && (!isFullPlayback || !node.videoUserPaused);
+                if (!node.videoObj && !node.videoError && (!node.videoThumbnail || showVideo)) {
+                    queuePreviewLoad(node, () => createVideoPreview(node));
                 }
 
-                if (node.videoObj && node.videoObj.readyState >= 2) {
-                    if (isLevel3) {
-                        if (node.videoObj.paused) node.videoObj.play();
-                        state.hasActiveVideoPlaying = true;
-                        ctx.drawImage(node.videoObj, px, py, pw, ph);
-                    } else {
-                        if (!node.videoObj.paused) node.videoObj.pause();
-                        ctx.drawImage(node.videoObj, px, py, pw, ph);
-
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
-                        ctx.fillRect(px + pw - 90, py + ph - 24, 80, 18);
-                        ctx.fillStyle = '#38bdf8';
-                        ctx.font = '10px "JetBrains Mono"';
-                        ctx.fillText('STILL FRAME', px + pw - 84, py + ph - 12);
+                if (node.videoObj) {
+                    state.visibleVideos.add(node);
+                    const video = node.videoObj;
+                    video.muted = !isFullPlayback;
+                    video.loop = !isFullPlayback;
+                    video.volume = state.videoVolume;
+                    if (shouldPlay && video.readyState >= 2 && !node.videoError) {
+                        if (video.ended && isFullPlayback && !node.videoRestartPending) node.videoUserPaused = true;
+                        if (video.ended && !isFullPlayback) video.currentTime = 0;
+                        if (!(isFullPlayback && video.ended) && video.paused && !node.videoPlayPending) {
+                            node.videoPlayPending = true;
+                            video.play().then(() => {
+                                node.videoPlayPending = false;
+                                renderScene();
+                            }).catch(e => {
+                                node.videoPlayPending = false;
+                                if (node.videoObj === video) {
+                                    if (e.name !== 'AbortError') {
+                                        node.videoError = true;
+                                        console.error('Video playback failed:', e);
+                                    }
+                                    renderScene();
+                                }
+                            });
+                        }
+                        if (!video.paused || node.videoPlayPending) state.hasActiveVideoPlaying = true;
+                    } else if (!shouldPlay && (!video.paused || node.videoPlayPending)) {
+                        video.pause();
                     }
+                }
+                if (showVideo && node.videoObj && node.videoObj.readyState >= 2) {
+                    ctx.drawImage(node.videoObj, px, py, pw, ph);
+                } else if (node.videoThumbnail) {
+                    ctx.drawImage(node.videoThumbnail, px, py, pw, ph);
                 } else {
                     const iconSize = Math.max(20, Math.min(48, pw * 0.08));
                     ctx.font = `${iconSize}px "Inter", sans-serif`;
@@ -1378,33 +1990,46 @@
                     ctx.fillText('🎬', px + pw / 2, py + ph / 2 - 10);
                     ctx.font = `${Math.max(10, pw * 0.02)}px "JetBrains Mono"`;
                     ctx.fillStyle = '#38bdf8';
-                    ctx.fillText(isLevel3 ? 'LOADING VIDEO...' : 'VIDEO STILL PREVIEW', px + pw / 2, py + ph / 2 + 20);
+                    ctx.fillText(node.videoError ? `VIDEO LOAD ERROR ${node.videoError === true ? '' : node.videoError}` : 'LOADING VIDEO...', px + pw / 2, py + ph / 2 + 20);
                     ctx.textAlign = 'left';
                 }
+                if (node.videoError && node.videoThumbnail) {
+                    ctx.fillStyle = '#f87171';
+                    ctx.font = '12px "Inter", sans-serif';
+                    ctx.fillText('動画を再生できません', px + 12, py + 20, pw - 24);
+                }
+                if (isLevel3 && isSelected) drawVideoControls(node, px, py, pw, ph);
             } else if (node.ext === 'pdf') {
                 ctx.fillStyle = '#0f172a';
                 ctx.fillRect(px, py, pw, ph);
 
                 if (!node.pdfDoc && !node.isPdfLoading && !node.pdfError) {
-                    triggerLazyPdfLoad(node);
+                    queuePreviewLoad(node, () => triggerLazyPdfLoad(node));
                 }
 
-                if (node.pdfPageCanvas) {
-                    const targetPage = isLevel3 ? (node.currentPage || 1) : 1;
-                    if (node.cachedPageNum !== targetPage && isLevel3) {
-                        renderPdfPageToCache(node, targetPage);
-                    }
+                const targetPage = isLevel3 ? (node.currentPage || 1) : 1;
+                if (node.pdfDoc && !node.pdfError && !node.isPdfPageRendering && (!node.pdfPageCanvas || node.cachedPageNum !== targetPage)) {
+                    queuePreviewLoad(node, () => renderPdfPageToCache(node, targetPage));
+                }
 
+                if (node.pdfError) {
+                    ctx.fillStyle = '#f87171';
+                    ctx.font = `${Math.max(10, Math.min(16, pw * 0.02))}px "JetBrains Mono"`;
+                    ctx.fillText(`PDF LOAD ERROR: ${node.pdfError}`, px + 12, py + ph / 2, pw - 24);
+                } else if (node.pdfPageCanvas) {
+                    const controls = isLevel3 ? getPdfControls(px, py, pw, ph) : null;
+                    const pageX = controls ? px + controls.width : px;
+                    const pageW = controls ? Math.max(1, pw - controls.width) : pw;
                     const imgRatio = node.pdfPageCanvas.width / node.pdfPageCanvas.height;
-                    const panelRatio = pw / ph;
-                    let dw = pw, dh = ph, dx = px, dy = py;
+                    const panelRatio = pageW / ph;
+                    let dw = pageW, dh = ph, dx = pageX, dy = py;
 
                     if (imgRatio > panelRatio) {
-                        dh = pw / imgRatio;
+                        dh = pageW / imgRatio;
                         dy = py + (ph - dh) / 2;
                     } else {
                         dw = ph * imgRatio;
-                        dx = px + (pw - dw) / 2;
+                        dx = pageX + (pageW - dw) / 2;
                     }
 
                     ctx.save();
@@ -1413,15 +2038,7 @@
                     ctx.restore();
 
                     if (isLevel3) {
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-                        ctx.fillRect(px + pw / 2 - 110, py + ph - 28, 220, 22);
-                        ctx.strokeStyle = '#38bdf8';
-                        ctx.strokeRect(px + pw / 2 - 110, py + ph - 28, 220, 22);
-                        ctx.fillStyle = '#f8fafc';
-                        ctx.font = '600 11px "JetBrains Mono", monospace';
-                        ctx.textAlign = 'center';
-                        ctx.fillText(`Page ${node.currentPage || 1} / ${node.totalPages || 1} (Ctrl + Wheel)`, px + pw / 2, py + ph - 13);
-                        ctx.textAlign = 'left';
+                        drawPdfControls(node, controls);
                     } else {
                         ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
                         ctx.fillRect(px + pw - 95, py + ph - 24, 85, 18);
@@ -1429,7 +2046,7 @@
                         ctx.font = '10px "JetBrains Mono"';
                         ctx.fillText('PDF PREVIEW', px + pw - 89, py + ph - 12);
                     }
-                } else if (node.isPdfLoading) {
+                } else if (node.isPdfLoading || node.isPdfPageRendering) {
                     ctx.fillStyle = '#38bdf8';
                     ctx.font = `${Math.max(10, pw * 0.02)}px "JetBrains Mono"`;
                     ctx.textAlign = 'center';
@@ -1442,7 +2059,7 @@
                     ctx.fillText('📕', px + pw / 2, py + ph / 2 - 10);
                     ctx.font = `${Math.max(10, pw * 0.02)}px "JetBrains Mono"`;
                     ctx.fillStyle = '#94a3b8';
-                    ctx.fillText('PDF DOCUMENT (.PDF)', px + pw / 2, py + ph / 2 + 20);
+                    ctx.fillText(node.pdfError ? `PDF LOAD ERROR: ${node.pdfError}` : 'PDF DOCUMENT (.PDF)', px + pw / 2, py + ph / 2 + 20);
                     ctx.textAlign = 'left';
                 }
             } else if (DOC_EXTS.includes(node.ext)) {
@@ -1514,7 +2131,7 @@
         }
 
         async function appendNativePathToWorkspace(dirPath, autoSave = true) {
-            document.getElementById('status-text').textContent = `Adding: ${dirPath}...`;
+            showStatus(`Adding: ${dirPath}...`);
             state.isLoadingFolder = true;
 
             const folderName = dirPath.replace(/\\/g, '/').split('/').filter(Boolean).pop() || dirPath;
@@ -1544,10 +2161,11 @@
             updateStatusText();
 
             if (autoSave) saveWorkspaceState();
+            return rootItem;
         }
 
         async function appendDirectoryHandleToWorkspace(handle) {
-            document.getElementById('status-text').textContent = `Adding: ${handle.name}...`;
+            showStatus(`Adding: ${handle.name}...`);
             state.isLoadingFolder = true;
 
             const rootItem = {
@@ -1590,6 +2208,40 @@
                             state.ignoreRulesText = res.config.ignoreRulesText;
                             state.parsedIgnoreRules = parseGitignoreRules(state.ignoreRulesText);
                         }
+                        if (res.config.videoVolume !== undefined && !state.videoVolumeChanged) {
+                            if (typeof res.config.videoVolume === 'number' && Number.isFinite(res.config.videoVolume) &&
+                                res.config.videoVolume >= 0 && res.config.videoVolume <= 1) {
+                                state.videoVolume = res.config.videoVolume;
+                                renderScene();
+                            } else {
+                                console.error('Invalid video volume in config:', res.config.videoVolume);
+                                showStatus('動画の音量設定が不正です');
+                            }
+                        }
+                        if (res.config.zoomAcceleration !== undefined && !state.zoomAccelerationChanged) {
+                            if (validZoomAcceleration(res.config.zoomAcceleration)) {
+                                state.zoomAcceleration = res.config.zoomAcceleration;
+                            } else {
+                                console.error('Invalid zoom acceleration in config:', res.config.zoomAcceleration);
+                                showStatus('ズーム加速度の設定が不正です');
+                            }
+                        }
+                        if (res.config.lodThresholds !== undefined) {
+                            if (validLodThresholds(res.config.lodThresholds)) {
+                                state.lodThresholds = res.config.lodThresholds;
+                                renderScene();
+                            } else {
+                                console.error('Invalid LOD thresholds in config:', res.config.lodThresholds);
+                                state.lodThresholds = { ...DEFAULT_LOD_THRESHOLDS };
+                                showStatus('LOD設定が不正なため既定値を使用します');
+                            }
+                            if (res.config.layoutDirection === 'horizontal' || res.config.layoutDirection === 'vertical') {
+                                state.layoutDirection = res.config.layoutDirection;
+                            } else if (res.config.layoutDirection !== undefined) {
+                                console.error('Invalid layout direction in config:', res.config.layoutDirection);
+                                state.layoutDirection = 'horizontal';
+                            }
+                        }
                         if (Array.isArray(res.config.savedRoots)) {
                             for (const dirPath of res.config.savedRoots) {
                             await appendNativePathToWorkspace(dirPath, false);
@@ -1628,7 +2280,7 @@
         }
 
         function handleBrowserFolderFiles(fileList) {
-            document.getElementById('status-text').textContent = `Indexing ${fileList.length} items...`;
+            showStatus(`Indexing ${fileList.length} items...`);
             state.isLoadingFolder = true;
 
             const rootItem = {
@@ -1712,7 +2364,7 @@
                     });
                 }
 
-                document.getElementById('status-text').textContent = `Indexing: ${index} / ${total} items...`;
+                showStatus(`Indexing: ${index} / ${total} items...`);
 
                 if (index < total) {
                     requestAnimationFrame(processChunk);
@@ -1726,21 +2378,54 @@
         }
 
         function setupInteractionEvents() {
+            const sidebar = document.getElementById('left-sidebar');
+            const resizer = document.getElementById('sidebar-resizer');
+            let sidebarWidth = 320;
+            let resizingPointer = null;
+            function resizeSidebar(width) {
+                sidebarWidth = Math.max(180, Math.min(width, Math.max(180, window.innerWidth - 200), 900));
+                sidebar.style.width = `${sidebarWidth}px`;
+                resizer.style.left = `${sidebarWidth}px`;
+                resizer.setAttribute('aria-valuenow', String(Math.round(sidebarWidth)));
+                resizer.setAttribute('aria-valuemax', String(Math.min(900, Math.max(180, window.innerWidth - 200))));
+            }
+            resizer.addEventListener('pointerdown', e => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                resizingPointer = e.pointerId;
+                resizer.setPointerCapture(e.pointerId);
+                resizeSidebar(e.clientX);
+            });
+            resizer.addEventListener('pointermove', e => {
+                if (e.pointerId === resizingPointer) resizeSidebar(e.clientX);
+            });
+            const stopResizing = e => {
+                if (e.pointerId === resizingPointer) resizingPointer = null;
+            };
+            resizer.addEventListener('pointerup', stopResizing);
+            resizer.addEventListener('pointercancel', stopResizing);
+            resizer.addEventListener('lostpointercapture', stopResizing);
+            resizer.addEventListener('keydown', e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                resizeSidebar(sidebarWidth + (e.key === 'ArrowRight' ? 10 : -10));
+            });
+            window.addEventListener('resize', () => resizeSidebar(sidebarWidth));
+            resizeSidebar(sidebarWidth);
+
             canvas.addEventListener('wheel', (e) => {
                 e.preventDefault();
+                if (state.videoControlDrag) return;
 
                 const hoverNode = findNodeAtPosition(state.rootNode, e.clientX, e.clientY);
                 const isHoveringLevel3Pdf = hoverNode && hoverNode.type === 'file' && hoverNode.ext === 'pdf' &&
-                                            (hoverNode.width * state.transform.scale >= 550);
+                                            (hoverNode.width * state.transform.scale >= state.lodThresholds.level3);
 
                 if (e.ctrlKey) {
+                    zoomWheelDirection = 0;
                     if (isHoveringLevel3Pdf && hoverNode.pdfDoc) {
                         const delta = e.deltaY > 0 ? 1 : -1;
-                        const newPage = Math.max(1, Math.min(hoverNode.totalPages || 1, (hoverNode.currentPage || 1) + delta));
-                        if (newPage !== hoverNode.currentPage) {
-                            hoverNode.currentPage = newPage;
-                            renderPdfPageToCache(hoverNode, newPage);
-                        }
+                        changePdfPage(hoverNode, delta);
                     } else {
                         state.transform.y -= e.deltaY * 1.2;
                         renderScene();
@@ -1748,19 +2433,52 @@
                     return;
                 }
 
-                const zoomFactor = e.deltaY < 0 ? 1.15 : 0.85;
+                if (!e.deltaY) return;
+                const direction = e.deltaY < 0 ? -1 : 1;
+                const now = Number.isFinite(e.timeStamp) ? e.timeStamp : Date.now();
+                if (direction === zoomWheelDirection && now >= lastZoomWheelTime && now - lastZoomWheelTime <= 300) {
+                    zoomWheelRepeats++;
+                } else {
+                    zoomWheelRepeats = 0;
+                }
+                zoomWheelDirection = direction;
+                lastZoomWheelTime = now;
+                const multiplier = Math.min(4, 1 + state.zoomAcceleration * zoomWheelRepeats);
+                const requestedFactor = Math.pow(direction < 0 ? 1.15 : 0.85, multiplier);
+                const nextScale = Math.max(1e-8, Math.min(1e12, state.transform.scale * requestedFactor));
+                const zoomFactor = nextScale / state.transform.scale;
                 const mouseX = e.clientX;
                 const mouseY = e.clientY;
 
                 state.transform.x = mouseX - (mouseX - state.transform.x) * zoomFactor;
                 state.transform.y = mouseY - (mouseY - state.transform.y) * zoomFactor;
-                state.transform.scale *= zoomFactor;
+                state.transform.scale = nextScale;
 
                 renderScene();
             }, { passive: false });
 
             canvas.addEventListener('mousedown', (e) => {
                 if (e.button === 0) {
+                    const node = state.rootNode && findNodeAtPosition(state.rootNode, e.clientX, e.clientY);
+                    const control = videoControlAt(node, e.clientX, e.clientY);
+                    if (control) {
+                        e.preventDefault();
+                        hideContextMenu();
+                        if (control === 'play' && node.videoObj && !node.videoError) {
+                            if (node.videoUserPaused && node.videoObj.ended) {
+                                node.videoRestartPending = true;
+                                node.videoObj.currentTime = 0;
+                                node.videoPosition = 0;
+                            }
+                            node.videoUserPaused = !node.videoUserPaused;
+                            if (node.videoUserPaused) node.videoObj.pause();
+                            renderScene();
+                        } else if (control === 'seek' || control === 'volume') {
+                            state.videoControlDrag = { node, control };
+                            updateVideoControl(node, control, e.clientX);
+                        }
+                        return;
+                    }
                     state.isDragging = true;
                     state.dragStart.x = e.clientX - state.transform.x;
                     state.dragStart.y = e.clientY - state.transform.y;
@@ -1770,27 +2488,62 @@
             });
 
             window.addEventListener('mousemove', (e) => {
-                state.mouse.x = e.clientX;
-                state.mouse.y = e.clientY;
+                const oldHover = state.rootNode && findNodeAtPosition(state.rootNode, state.mouse.x, state.mouse.y);
+                state.mouse.x = e.target === canvas ? e.clientX : -Infinity;
+                state.mouse.y = e.target === canvas ? e.clientY : -Infinity;
 
-                if (state.isDragging) {
+                if (state.videoControlDrag) {
+                    updateVideoControl(state.videoControlDrag.node, state.videoControlDrag.control, e.clientX);
+                } else if (state.isDragging) {
                     state.transform.x = e.clientX - state.dragStart.x;
                     state.transform.y = e.clientY - state.dragStart.y;
+                    renderScene();
+                } else {
+                    const newHover = state.rootNode && findNodeAtPosition(state.rootNode, state.mouse.x, state.mouse.y);
+                    if (oldHover !== newHover) renderScene();
+                }
+            });
+
+            window.addEventListener('mouseout', (e) => {
+                if (!e.relatedTarget) {
+                    state.mouse.x = -Infinity;
+                    state.mouse.y = -Infinity;
                     renderScene();
                 }
             });
 
             window.addEventListener('mouseup', (e) => {
+                if (state.videoControlDrag) {
+                    updateVideoControl(state.videoControlDrag.node, state.videoControlDrag.control, e.clientX);
+                    if (state.videoControlDrag.control === 'volume') saveVideoVolume();
+                    state.videoControlDrag = null;
+                    return;
+                }
                 if (state.isDragging) {
                     const distMoved = Math.hypot(e.clientX - state.mouseDownPos.x, e.clientY - state.mouseDownPos.y);
                     if (distMoved < 5) {
                         const clickedNode = findNodeAtPosition(state.rootNode, e.clientX, e.clientY);
                         if (clickedNode && clickedNode.depth > 0) {
-                            selectNode(clickedNode, false);
+                            const pageDelta = getPdfControlAtPosition(clickedNode, e.clientX, e.clientY);
+                            if (pageDelta) changePdfPage(clickedNode, pageDelta);
+                            else selectNode(clickedNode, false);
                         }
                     }
                 }
                 state.isDragging = false;
+            });
+            window.addEventListener('blur', () => {
+                if (state.videoControlDrag && state.videoControlDrag.control === 'volume') saveVideoVolume();
+                state.videoControlDrag = null;
+                state.isDragging = false;
+            });
+
+            canvas.addEventListener('dblclick', async (e) => {
+                if (e.button !== 0 || !state.rootNode) return;
+                const node = findNodeAtPosition(state.rootNode, e.clientX, e.clientY);
+                if (node && node.type === 'file' && (node.ext || '').toLowerCase() === 'lnk') {
+                    await jumpToShortcut(node);
+                }
             });
 
             canvas.addEventListener('contextmenu', (e) => {
@@ -1957,7 +2710,7 @@
                     <div>
                         <span class="text-slate-500 block text-[10px] uppercase">Content Status</span>
                         <span class="${n.contentLoaded || n.isManualLoaded ? 'text-emerald-400' : (isOnlinePending ? 'text-sky-400' : 'text-slate-400')}">
-                       ${n.contentLoaded || n.isManualLoaded ? 'Loaded' : (isOnlinePending ? '☁️ Online Only' : 'Unloaded')}
+                       ${n.contentError ? 'Error' : (n.contentLoaded || n.isManualLoaded ? 'Loaded' : (isOnlinePending ? '☁️ Online Only' : 'Unloaded'))}
                         </span>
                     </div>
                     `}
@@ -2066,19 +2819,117 @@
             return null;
         }
 
-        function jumpToEnteredPath() {
+        let targetSearchGeneration = 0;
+
+        async function jumpToShortcut(node) {
+            const generation = ++targetSearchGeneration;
+            try {
+                if (!ipcRenderer) throw new Error('ショートカットの読み込みはWindows版のみ対応しています。');
+                let request;
+                if (node.nativePath && !node.inArchive) {
+                    request = { shortcutPath: node.nativePath };
+                } else {
+                    const file = node.inArchive ? await readArchiveBlob(node) :
+                        node.fileObj || (node.fileHandle && await node.fileHandle.getFile());
+                    if (!file) throw new Error('ショートカットの内容を読み込めません。');
+                    request = { data: new Uint8Array(await file.arrayBuffer()) };
+                }
+                if (generation !== targetSearchGeneration) return;
+                const result = await ipcRenderer.invoke('fs:resolveShortcut', request);
+                if (generation !== targetSearchGeneration) return;
+                if (!result.success) throw new Error(result.error || 'リンク先を読み込めませんでした。');
+                document.getElementById('path-input').value = result.target;
+                await jumpToEnteredPath();
+            } catch (error) {
+                if (generation !== targetSearchGeneration) return;
+                console.error('Shortcut navigation failed:', error);
+                showStatus(`ショートカットの移動エラー: ${error.message}`);
+            }
+        }
+
+        async function jumpToEnteredPath() {
             const input = document.getElementById('path-input');
             if (!input || !input.value.trim()) return;
 
-            const query = input.value.trim().toLowerCase();
-            const target = findNodeByPathOrName(state.rootNode, query);
+            const query = input.value.trim();
+            const generation = ++targetSearchGeneration;
+            let target;
+            let fallback = false;
 
-            if (target) {
+            try {
+                if (ipcRenderer && /^(?:[a-z]:[\\/]|[\\/]{2}|\/)/i.test(query)) {
+                    const result = await ipcRenderer.invoke('fs:resolveTarget', query);
+                    if (generation !== targetSearchGeneration) return;
+                    if (!result.success) throw new Error(result.error || 'パスを検索できませんでした。');
+                    fallback = !result.exact;
+
+                    let index = result.ancestors.length - 1;
+                    while (index >= 0 && !target) {
+                        const type = index === result.ancestors.length - 1 && result.isFile ? 'file' : 'folder';
+                        target = findNodeByNativePath(state.rootNode, result.ancestors[index], type);
+                        if (!target) index--;
+                    }
+                    if (!target) {
+                        index = result.isFile ? result.ancestors.length - 2 : result.ancestors.length - 1;
+                        target = await appendNativePathToWorkspace(result.ancestors[index]);
+                        if (generation !== targetSearchGeneration) return;
+                        if (target.scanError) throw new Error(target.scanError);
+                    }
+                    while (index < result.ancestors.length - 1) {
+                        await triggerLazyFolderScan(target, !!target.scanError);
+                        if (generation !== targetSearchGeneration) return;
+                        if (target.scanError) throw new Error(target.scanError);
+                        const nextPath = result.ancestors[++index];
+                        let child = (target.rawChildren || target.children || []).find(
+                            item => sameNativePath(item.nativePath, nextPath)
+                        );
+                        if (!child) {
+                            await triggerLazyFolderScan(target, true);
+                            if (generation !== targetSearchGeneration) return;
+                            if (target.scanError) throw new Error(target.scanError);
+                            child = (target.rawChildren || target.children || []).find(
+                                item => sameNativePath(item.nativePath, nextPath)
+                            );
+                        }
+                        if (!child) throw new Error(`フォルダ内に対象が見つかりません: ${nextPath}`);
+                        if (child.type !== 'folder' && (index < result.ancestors.length - 1 || !result.isFile)) {
+                            index = result.isFile ? result.ancestors.length - 2 : result.ancestors.length - 1;
+                            target = await appendNativePathToWorkspace(result.ancestors[index]);
+                            if (generation !== targetSearchGeneration) return;
+                            if (target.scanError) throw new Error(target.scanError);
+                            continue;
+                        }
+                        target = child;
+                    }
+                } else {
+                    target = findNodeByPathOrName(state.rootNode, query.toLowerCase());
+                }
+
+                if (!target) throw new Error(`Target not found: "${query}"`);
                 selectNode(target, true);
-            } else {
-                document.getElementById('status-text').textContent = `Target not found: "${input.value}"`;
-                setTimeout(() => updateStatusText(), 3000);
+                if (fallback) {
+                    showStatus(`指定パスがないため、存在するフォルダへ移動しました: ${target.nativePath}`);
+                }
+            } catch (error) {
+                if (generation !== targetSearchGeneration) return;
+                console.error('Target search failed:', error);
+                showStatus(`パス検索エラー: ${error.message}`);
             }
+        }
+
+        function sameNativePath(a, b) {
+            if (!a || !b) return false;
+            const normalize = value => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+            return normalize(a) === normalize(b);
+        }
+
+        function findNodeByNativePath(node, targetPath, type) {
+            if (node.type === type && sameNativePath(node.nativePath, targetPath)) return node;
+            for (const child of node.rawChildren || node.children || []) {
+                const found = findNodeByNativePath(child, targetPath, type);
+                if (found) return found;
+            }
+            return null;
         }
 
         function findNodeByPathOrName(node, query) {
@@ -2122,8 +2973,14 @@
             const screenH = node.height * state.transform.scale;
 
             if (mx >= screenX && mx <= screenX + screenW && my >= screenY && my <= screenY + screenH) {
-                if (node.children && node.children.length > 0) {
+                const showsChildren = node.depth === 0 ||
+                    ((node.type === 'folder' || ARCHIVE_EXTS.includes(node.ext)) &&
+                     screenW >= getPreviewThreshold(node) && !node.archiveError &&
+                     !node.isScanning && !node.isScanningArchive &&
+                     !(isIgnoredByRule(node) && !node.scanned && !node.scannedArchive));
+                if (showsChildren && node.children && node.children.length > 0) {
                     for (const child of node.children) {
+                        if (node.depth > 0 && child.width * state.transform.scale < 20) continue;
                         const found = findNodeAtPosition(child, mx, my);
                         if (found) return found;
                     }
@@ -2138,6 +2995,7 @@
             const nameEl = document.getElementById('ctx-item-name');
             const rootGroupEl = document.getElementById('ctx-root-delete-group');
             const pasteBtn = document.getElementById('ctx-btn-paste');
+            const shortcutBtn = document.getElementById('ctx-btn-shortcut');
 
             nameEl.textContent = node ? node.name : 'Workspace Background';
             
@@ -2147,20 +3005,25 @@
                 rootGroupEl.classList.add('hidden');
             }
 
-            if (state.clipboard) {
+            const canCreateShortcut = !!(ipcRenderer && typeof process !== 'undefined' && process.platform === 'win32' &&
+                node && node.nativePath && !node.inArchive);
+            shortcutBtn.disabled = !canCreateShortcut;
+            shortcutBtn.title = canCreateShortcut ? '' : 'Windows版の通常のファイルまたはフォルダで利用できます';
+
+            if (state.clipboard && (state.clipboard.action !== 'shortcut' || shortcutDestination(node))) {
                 pasteBtn.removeAttribute('disabled');
             } else {
                 pasteBtn.setAttribute('disabled', 'true');
             }
 
-            const menuW = 256;
-       const menuH = 370;
-            const posX = Math.min(x, window.innerWidth - menuW - 10);
-            const posY = Math.min(y, window.innerHeight - menuH - 10);
+            menu.style.maxHeight = `${Math.max(0, window.innerHeight - 20)}px`;
+            menu.style.overflowY = 'auto';
+            menu.classList.remove('hidden');
+            const posX = Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth - 10));
+            const posY = Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight - 10));
 
             menu.style.left = `${posX}px`;
             menu.style.top = `${posY}px`;
-            menu.classList.remove('hidden');
         }
 
         function hideContextMenu() {
@@ -2195,7 +3058,7 @@
             hideContextMenu();
             if (state.selectedNode) {
                 state.clipboard = { action: 'cut', node: state.selectedNode };
-                document.getElementById('status-text').textContent = `Cut: "${state.selectedNode.name}"`;
+                showStatus(`Cut: "${state.selectedNode.name}"`);
             }
         }
 
@@ -2203,15 +3066,70 @@
             hideContextMenu();
             if (state.selectedNode) {
                 state.clipboard = { action: 'copy', node: state.selectedNode };
-                document.getElementById('status-text').textContent = `Copied: "${state.selectedNode.name}"`;
+                showStatus(`Copied: "${state.selectedNode.name}"`);
             }
+        }
+
+        function shortcutDestination(node) {
+            const folder = node && (node.type === 'folder' ? node : node.parent);
+            return folder && folder.type === 'folder' && folder.nativePath && !folder.inArchive ? folder : null;
+        }
+
+        function ctxCreateShortcut() {
+            hideContextMenu();
+            const node = state.selectedContextNode;
+            if (!ipcRenderer || typeof process === 'undefined' || process.platform !== 'win32' ||
+                !node || !node.nativePath || node.inArchive) {
+                showStatus('この項目のショートカットは作成できません');
+                return;
+            }
+            state.clipboard = { action: 'shortcut', node: { name: node.name, nativePath: node.nativePath } };
+            showStatus(`ショートカットをコピーしました: "${node.name}"`);
         }
 
         async function ctxPasteItem() {
             hideContextMenu();
-            if (!state.clipboard || !state.clipboard.node || !ipcRenderer) return;
+            if (!state.clipboard || !state.clipboard.node) return;
+            if (!ipcRenderer) {
+                if (state.clipboard.action === 'shortcut') alert('ショートカットの貼り付けはWindows版のみ対応しています。');
+                return;
+            }
 
             const srcNode = state.clipboard.node;
+            if (state.clipboard.action === 'shortcut') {
+                const destNode = shortcutDestination(state.selectedContextNode);
+                if (!destNode) {
+                    alert('貼り付け先のフォルダが選択されていません。');
+                    return;
+                }
+                let result;
+                try {
+                    result = await ipcRenderer.invoke('fs:createShortcut', {
+                        srcPath: srcNode.nativePath, destDir: destNode.nativePath
+                    });
+                    if (!result.success) throw new Error(result.error || 'ショートカットを作成できませんでした。');
+                } catch (error) {
+                    console.error('Shortcut creation failed:', error);
+                    showStatus('ショートカットを作成できませんでした');
+                    alert('ショートカット作成エラー: ' + error.message);
+                    return;
+                }
+                let warning = result.warning;
+                try {
+                    if (destNode.isScanning) await triggerLazyFolderScan(destNode);
+                    await triggerLazyFolderScan(destNode, true);
+                    if (destNode.scanError) throw new Error(destNode.scanError);
+                    layoutNodeHierarchy(state.rootNode, 0, 0, 1600, 900, 0);
+                    renderScene();
+                    renderTreeView();
+                } catch (error) {
+                    console.error('Shortcut destination refresh failed:', error);
+                    warning = [warning, '作成先フォルダを更新できませんでした: ' + error.message].filter(Boolean).join('\n');
+                }
+                showStatus(`ショートカットを作成しました: ${result.shortcutPath}`);
+                if (warning) alert(warning);
+                return;
+            }
             let destNode = state.selectedNode;
 
             if (!destNode || destNode.type !== 'folder') {
@@ -2223,7 +3141,7 @@
             const destPath = destNode.nativePath + '/' + srcNode.name;
             const action = state.clipboard.action;
 
-            document.getElementById('status-text').textContent = `Pasting to "${destNode.name}"...`;
+            showStatus(`Pasting to "${destNode.name}"...`);
 
             if (action === 'cut') {
                 const res = await ipcRenderer.invoke('fs:moveItem', { srcPath: srcNode.nativePath, destPath });
@@ -2350,8 +3268,7 @@
             const node = state.selectedNode;
             if (node && (node.nativePath || node.name)) {
                 navigator.clipboard.writeText(node.nativePath || node.name);
-                document.getElementById('status-text').textContent = 'Copied path to clipboard';
-                setTimeout(() => updateStatusText(), 2000);
+                showStatus('Copied path to clipboard');
             }
         }
 
@@ -2360,8 +3277,7 @@
             const node = state.selectedNode;
             if (node && node.name) {
                 navigator.clipboard.writeText(node.name);
-                document.getElementById('status-text').textContent = 'Copied file name to clipboard';
-                setTimeout(() => updateStatusText(), 2000);
+                showStatus('Copied file name to clipboard');
             }
         }
 
@@ -2405,6 +3321,7 @@
         }
 
         function resetZoom() {
+            zoomWheelDirection = 0;
             state.transform.scale = 0.85;
             state.transform.x = window.innerWidth / 2 - 800 * state.transform.scale;
             state.transform.y = window.innerHeight / 2 - 450 * state.transform.scale;
@@ -2413,7 +3330,7 @@
 
         function updateStatusText() {
             const count = state.rootNode ? state.rootNode.children.length : 0;
-            document.getElementById('status-text').textContent = count === 0 ? 'Empty Workspace - Click "+ Add Folder / Drive"' : `Active Roots: ${count} item(s)`;
+            showStatus(count === 0 ? 'Empty Workspace - Add Folder in Settings' : `Active Roots: ${count} item(s)`);
             renderTreeView();
         }
 
